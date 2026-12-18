@@ -301,7 +301,12 @@ EOF
         locale -a 2>/dev/null | head -20 | sed 's/^/    /' || true
     fi
 
-    # /etc/profile
+    # /etc/profile — для LFS; в Debian-варианте оставляем штатный профиль
+    if [[ "${KEEP_PROFILE:-0}" == "1" ]]; then
+        ok "/etc/profile оставлен штатный (KEEP_PROFILE=1)"
+        return 0
+    fi
+
     cat > /etc/profile << 'EOF'
 # Begin /etc/profile
 

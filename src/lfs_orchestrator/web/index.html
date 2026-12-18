@@ -71,6 +71,10 @@
 <h1>🐧 LFS Orchestrator</h1>
 
 <div class="toolbar">
+  <label class="row" style="flex:0 0 auto;margin:0">
+    <span style="flex:0 0 auto">Вариант</span>
+    <select id="variant-select" style="min-width:260px"></select>
+  </label>
   <button id="start-btn">▶ Запустить сборку</button>
   <button id="rebuild-btn" class="warn">⟲ Пересобрать всё</button>
   <button id="pause-btn" class="warn" disabled>⏸ Пауза</button>
@@ -164,7 +168,8 @@
     <label class="check"><input type="checkbox" id="set-sudo"> sudo</label>
     <label class="check"><input type="checkbox" id="set-pam"> Linux-PAM (+ пересборка systemd)</label>
     <label class="check"><input type="checkbox" id="set-xfce"> Графическая оболочка XFCE</label>
-    <div class="hint">Ставится после успешной сборки базы, в фазе 12.</div>
+    <label class="check"><input type="checkbox" id="set-kde"> Рабочий стол KDE Plasma (полностью)</label>
+    <div class="hint">Ставится после успешной сборки базы. Для LFS — через Nix, для Debian-варианта — пакетом task-kde-desktop.</div>
   </div>
 
   <div class="sactions">

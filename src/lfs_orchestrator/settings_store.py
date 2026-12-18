@@ -44,6 +44,7 @@ DEFAULTS: dict = {
         "nix": True,
         "ssh": False,
         "xfce": False,
+        "kde": False,
     },
     "boot": {
         "mode": "auto",      # auto | uefi | bios
@@ -121,7 +122,7 @@ class SettingsStore:
         s = self.load()
         net, sysd = s["network"], s["system"]
 
-        if phase == "phase9":
+        if phase in ("phase9", "debian-config"):
             env = {
                 "HOSTNAME": sysd["hostname"],
                 "TIMEZONE": sysd["timezone"],
@@ -137,16 +138,18 @@ class SettingsStore:
             }
             return {k: v for k, v in env.items() if v != ""}
 
-        if phase in ("phase10", "phase11"):
+        if phase in ("phase10", "phase11", "debian-boot"):
             env = {
                 "HOSTNAME": sysd["hostname"],
                 "TIMEZONE": sysd["timezone"],
                 "LOCALE": sysd["locale"],
             }
-            if phase == "phase10":
+            if phase in ("phase10", "debian-boot"):
                 env.update(self._boot_env())
             return env
-        if phase == "phase12":
+        if phase == "debian-prepare":
+            return {"LFS": str(self.lfs_root)}
+        if phase in ("phase12", "debian-post"):
             extras = s["extras"]
             return {
                 "LFS_SETTINGS": "/.lfs-state/settings.json",
@@ -155,6 +158,7 @@ class SettingsStore:
                 "WANT_NIX": "yes" if extras.get("nix") else "no",
                 "WANT_SSH": "yes" if extras.get("ssh") else "no",
                 "WANT_XFCE": "yes" if extras.get("xfce") else "no",
+                "WANT_KDE": "yes" if extras.get("kde") else "no",
             }
 
         return {}
@@ -238,6 +242,25 @@ class SettingsStore:
         # в fstab для /boot/efi лишняя и может задержать загрузку.
         if esp.startswith("/dev/") and mode == "uefi":
             env["ESP_PART"] = esp
+
+        boot_part = sh(["findmnt", "-n", "-o", "SOURCE", f"{lfs}/boot"])
+        if boot_part.startswith("/dev/"):
+            env["BOOT_PART"] = boot_part
+
+        for name, part in (
+            ("ROOT", root_part),
+            ("BOOT", boot_part),
+            ("ESP", esp if mode == "uefi" else ""),
+            ("SWAP", swap),
+        ):
+            if not part or not part.startswith("/dev/"):
+                continue
+            uuid = sh(["blkid", "-s", "UUID", "-o", "value", part])
+            if uuid:
+                env[f"{name}_UUID"] = uuid
+            fstype = sh(["blkid", "-s", "TYPE", "-o", "value", part])
+            if fstype:
+                env[f"{name}_FSTYPE"] = fstype
 
         try:
             env["GRUB_TIMEOUT"] = str(int(boot.get("timeout", 5)))

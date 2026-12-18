@@ -2,20 +2,22 @@
 ###############################################################################
 # install-phase13-desktop.sh — графический рабочий стол поверх собранной LFS
 #
-# Ставит через Nix: Xorg, XFCE, шрифты. Из исходников ничего не собирается,
-# всё берётся из бинарного кэша nixpkgs.
+# Ставит через Nix: Xorg, XFCE или KDE Plasma (полностью), шрифты. Из
+# исходников ничего не собирается, всё берётся из бинарного кэша nixpkgs.
+# Выбор рабочего стола — галочки XFCE / KDE Plasma в настройках веб-UI
+# (extras.xfce / extras.kde). Если не выбрано ничего — ставится XFCE.
 #
 # Запускается в chroot от root, повторный запуск безопасен.
 #
 # После этого шага в консоли (tty) можно запустить:
 #   startx
-# и получить рабочий стол XFCE.
+# и получить выбранный рабочий стол.
 #
 # Использование:
 #   bash install-phase13-desktop.sh                 # все стадии
 #   bash install-phase13-desktop.sh --only xorg     # одна стадия
 #
-# Стадии: xorg, xfce, system, pam, polkit, profile, user, autostart
+# Стадии: xorg, xfce, kde, system, pam, polkit, profile, user, autostart
 ###############################################################################
 set -uo pipefail
 
@@ -43,20 +45,33 @@ export PATH="$NIX_BIN:/usr/sbin:/usr/bin:/sbin:/bin"
 export NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 export HOME=/root
 
-# ─── Имя пользователя для ~/.xinitrc ────────────────────────────────────────
-SET_USER=""
+# ─── Настройки: пользователь и выбор рабочего стола ────────────────────────
+SET_USER=""; SET_XFCE=0; SET_KDE=0
 if [[ -f "$SETTINGS" ]] && command -v python3 >/dev/null 2>&1; then
-    SET_USER="$(python3 - "$SETTINGS" <<'PY'
-import json, sys
+    eval "$(python3 - "$SETTINGS" <<'PY'
+import json, shlex, sys
 try:
     d = json.load(open(sys.argv[1], encoding="utf-8"))
-    print((d.get("user") or {}).get("name") or "")
+    u = d.get("user") or {}
+    e = d.get("extras") or {}
+    print("SET_USER=" + shlex.quote(u.get("name") or ""))
+    print("SET_XFCE=%d" % (1 if e.get("xfce") else 0))
+    print("SET_KDE=%d" % (1 if e.get("kde") else 0))
 except Exception:
-    print("")
+    print("SET_USER=")
+    print("SET_XFCE=0")
+    print("SET_KDE=0")
 PY
 )"
 fi
 [[ -n "$SET_USER" ]] || SET_USER=user
+
+# KDE (если выбран) — основной рабочий стол; иначе XFCE, как раньше.
+if [[ "$SET_KDE" == "1" ]]; then
+    DESKTOP="kde"
+else
+    DESKTOP="xfce"
+fi
 
 # ─── Установка пакетов из nixpkgs ───────────────────────────────────────────
 # Один недоступный атрибут валит весь профиль, поэтому пакеты ставятся
@@ -115,6 +130,35 @@ install_xfce() {
         xfce.xfce4-appfinder
 
     nix_install_batch "шрифты" dejavu_fonts liberation_ttf
+}
+
+# ─── 13.2a KDE Plasma (полный рабочий стол) ─────────────────────────────────
+# Пакеты Plasma 6 + базовый набор приложений KDE из nixpkgs (kdePackages).
+# Список — «полный» рабочий стол: оболочка, настройки, файловый менеджер,
+# терминал, редактор, просмотрщики, архиватор, скриншоты, монитор системы.
+install_kde() {
+    section "13.2a KDE Plasma (полностью)"
+
+    nix_install_batch "KDE Plasma" \
+        kdePackages.plasma-desktop kdePackages.plasma-workspace \
+        kdePackages.plasma-workspace-wallpapers kdePackages.kwin \
+        kdePackages.plasma-nm kdePackages.plasma-pa \
+        kdePackages.plasma-systemmonitor kdePackages.plasma-welcome \
+        kdePackages.plasma-browser-integration kdePackages.plasma-thunderbolt \
+        kdePackages.plasma-disks kdePackages.systemsettings \
+        kdePackages.kinfocenter kdePackages.kmenuedit kdePackages.kscreen \
+        kdePackages.kwallet-pam kdePackages.polkit-kde-agent-1 \
+        kdePackages.powerdevil kdePackages.kde-cli-tools \
+        kdePackages.kde-gtk-config kdePackages.breeze kdePackages.breeze-gtk \
+        kdePackages.ocean-sound-theme kdePackages.kactivitymanagerd \
+        kdePackages.kglobalacceld kdePackages.kdecoration \
+        kdePackages.dolphin kdePackages.konsole kdePackages.kate \
+        kdePackages.ark kdePackages.gwenview kdePackages.okular \
+        kdePackages.spectacle kdePackages.kcalc kdePackages.kfind \
+        kdePackages.khelpcenter kdePackages.kwalletmanager \
+        kdePackages.kio-extras kdePackages.kio-fuse
+
+    nix_install_batch "шрифты" dejavu_fonts liberation_ttf noto-fonts
 }
 
 # ─── Интеграция Nix-дерева с системой ───────────────────────────────────────
@@ -280,6 +324,39 @@ configure_user() {
 
     # Файл наш, поэтому перезаписываем всегда: при обновлении фазы он должен
     # получать свежие переменные окружения.
+    if [[ "$DESKTOP" == "kde" ]]; then
+        cat > "$home/.xinitrc" <<'EOF'
+#!/bin/sh
+# Запуск KDE Plasma (создано фазой 13 LFS-оркестратора)
+
+export PATH="/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export NIX_SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"
+
+export XDG_DATA_DIRS="/nix/var/nix/profiles/default/share:/usr/share:/usr/local/share"
+export XDG_CONFIG_DIRS="/nix/var/nix/profiles/default/etc/xdg:/etc/xdg"
+
+# Plasma ищет свои ресурсы и .desktop-файлы в share/store-путей
+for d in /nix/store/*-plasma-workspace-*/share /nix/store/*-plasma-desktop-*/share \
+         /nix/store/*-kscreen-*/share /nix/store/*-breeze-*/share \
+         /nix/store/*-plasma-integration-*/share; do
+    [ -d "$d" ] && XDG_DATA_DIRS="$d:$XDG_DATA_DIRS"
+done
+for d in /nix/store/*-plasma-workspace-*/etc/xdg /nix/store/*-plasma-desktop-*/etc/xdg; do
+    [ -d "$d" ] && XDG_CONFIG_DIRS="$d:$XDG_CONFIG_DIRS"
+done
+export XDG_DATA_DIRS XDG_CONFIG_DIRS
+
+XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export XDG_RUNTIME_DIR
+[ -d "$XDG_RUNTIME_DIR" ] || { mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"; }
+
+# В новых nixpkgs X11-сессия Plasma может отсутствовать — пробуем обе.
+if command -v startplasma-x11 >/dev/null 2>&1; then
+    exec dbus-run-session -- startplasma-x11
+fi
+exec dbus-run-session -- startplasma-wayland
+EOF
+    else
     cat > "$home/.xinitrc" <<'EOF'
 #!/bin/sh
 # Запуск рабочего стола XFCE (создано фазой 13 LFS-оркестратора)
@@ -318,8 +395,9 @@ if command -v dbus-run-session >/dev/null 2>&1; then
 fi
 exec startxfce4
 EOF
+    fi
         chmod 644 "$home/.xinitrc"
-        ok "$home/.xinitrc обновлён"
+        ok "$home/.xinitrc обновлён (рабочий стол: $DESKTOP)"
 
     chown "$SET_USER":"$SET_USER" "$home/.xinitrc" 2>/dev/null || true
 
@@ -565,7 +643,13 @@ verify() {
     section "13.5 Проверка"
 
     local missing=0 b
-    for b in Xorg startx xauth startxfce4 xfce4-session xfwm4 xfce4-panel xfdesktop; do
+    local -a checks=(Xorg startx xauth)
+    if [[ "$DESKTOP" == "kde" ]]; then
+        checks+=(startplasma-x11 startplasma-wayland plasmashell kwin_x11 kwin_wayland)
+    else
+        checks+=(startxfce4 xfce4-session xfwm4 xfce4-panel xfdesktop)
+    fi
+    for b in "${checks[@]}"; do
         if command -v "$b" >/dev/null 2>&1; then
             ok "$b: $(command -v "$b")"
         else
@@ -602,8 +686,14 @@ fi
 ok "Nix: $(nix --version)"
 
 RC=0
+echo "Рабочий стол: $DESKTOP (xfce=$SET_XFCE, kde=$SET_KDE)"
 should_run xorg    && { install_xorg    || RC=1; }
-should_run xfce    && { install_xfce    || RC=1; }
+if [[ "$SET_KDE" == "1" ]]; then
+    should_run kde && { install_kde || RC=1; }
+fi
+if [[ "$SET_XFCE" == "1" || "$SET_KDE" != "1" ]]; then
+    should_run xfce && { install_xfce || RC=1; }
+fi
 should_run system  && { integrate       || RC=1; }
 should_run pam     && { install_pam     || RC=1; }
 should_run polkit  && { install_polkit  || RC=1; }

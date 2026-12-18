@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
-from .config import load_settings, load_tasks_config, filter_phases
+from .config import load_settings, load_tasks_config, filter_phases, list_variants
 from .dag import DAG, DAGError
 from .executor import Executor, make_executor
 from .metrics import metrics
@@ -53,6 +53,12 @@ class BuildResponse(BaseModel):
 @app.get("/health")
 async def health():
     return {"status": "ok", "time": datetime.utcnow().isoformat()}
+
+
+@app.get("/api/variants")
+async def variants():
+    """Доступные варианты сборки (YAML-конфиги с заголовком)."""
+    return {"variants": list_variants("config")}
 
 
 @app.get("/api/phases")

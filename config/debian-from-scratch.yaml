@@ -1,0 +1,104 @@
+title: Debian-from-Scratch (trixie) — вариант после главы 7 LFS
+version: 13.1-systemd + debian-trixie
+
+# Ветка от классической сборки LFS: берём фазы 5–7 (кросс-инструментарий,
+# временные инструменты, chroot), а вместо главы 8 и далее собираем Debian
+# trixie: dpkg из исходников -> apt -> базовая система -> конфигурация ->
+# ядро и GRUB -> допы (пользователь, sudo, ssh, KDE/XFCE).
+extends: lfs-default.yaml
+keep_phases:
+  - phase5
+  - phase6
+  - phase7
+
+defaults:
+  executor: chroot
+  timeout: 7200
+  retries: 0
+  env:
+    DEBIAN_SUITE: trixie
+
+phases:
+  debian-prepare:
+    name: 'Debian: подготовка (исходники dpkg + .deb-замыкание apt)'
+    executor: root
+    tasks:
+      fetch:
+        script: scripts/install-debian-prepare.sh
+        args: []
+        deps:
+          - phase7/chroot-and-tools
+        sbu_estimate: 0.1
+        timeout: 3600
+
+  debian-dpkg:
+    name: 'Debian: сборка dpkg из исходников'
+    executor: chroot
+    tasks:
+      build:
+        script: scripts/install-debian-dpkg.sh
+        args: []
+        deps:
+          - debian-prepare/fetch
+        sbu_estimate: 0.5
+        timeout: 7200
+
+  debian-bootstrap:
+    name: 'Debian: bootstrap apt (dpkg -i базы, apt-get update)'
+    executor: chroot
+    tasks:
+      bootstrap:
+        script: scripts/install-debian-bootstrap.sh
+        args: []
+        deps:
+          - debian-dpkg/build
+        sbu_estimate: 0.5
+        timeout: 7200
+
+  debian-base:
+    name: 'Debian: базовое системное ПО (systemd, locales, утилиты)'
+    executor: chroot
+    tasks:
+      base:
+        script: scripts/install-debian-base.sh
+        args: []
+        deps:
+          - debian-bootstrap/bootstrap
+        sbu_estimate: 0.5
+        timeout: 14400
+
+  debian-config:
+    name: 'Debian: конфигурация системы (сеть, hostname, локаль, время)'
+    executor: chroot
+    tasks:
+      configure:
+        script: scripts/install-debian-config.sh
+        args: []
+        deps:
+          - debian-base/base
+        sbu_estimate: 0.1
+        timeout: 3600
+
+  debian-boot:
+    name: 'Debian: ядро Debian + GRUB + fstab'
+    executor: chroot
+    tasks:
+      kernel-grub:
+        script: scripts/install-debian-boot.sh
+        args: []
+        deps:
+          - debian-config/configure
+        sbu_estimate: 0.5
+        timeout: 14400
+
+  debian-post:
+    name: 'Debian: допы (пользователь, sudo, SSH, KDE Plasma/XFCE)'
+    executor: chroot
+    tasks:
+      extras:
+        script: scripts/install-debian-post.sh
+        args: []
+        deps:
+          - debian-boot/kernel-grub
+        sbu_estimate: 0.5
+        timeout: 28800

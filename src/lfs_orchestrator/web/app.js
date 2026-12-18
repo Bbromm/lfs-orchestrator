@@ -14,10 +14,47 @@ async function api(path, opts = {}) {
     return r.json();
 }
 
+const DEFAULT_CONFIG = "config/lfs-default.yaml";
+
+function selectedConfig() {
+    const sel = $("variant-select");
+    return (sel && sel.value) || DEFAULT_CONFIG;
+}
+
+async function loadVariants() {
+    const sel = $("variant-select");
+    if (!sel) return;
+    try {
+        const data = await api("/api/variants");
+        const variants = data.variants || [];
+        sel.innerHTML = "";
+        for (const v of variants) {
+            const opt = document.createElement("option");
+            opt.value = v.id;
+            opt.textContent = v.title;
+            sel.appendChild(opt);
+        }
+        if (!variants.length) {
+            const opt = document.createElement("option");
+            opt.value = DEFAULT_CONFIG;
+            opt.textContent = "LFS 13.1-systemd";
+            sel.appendChild(opt);
+        }
+        const saved = localStorage.getItem("build_variant");
+        if (saved && variants.some(v => v.id === saved)) sel.value = saved;
+        sel.onchange = () => localStorage.setItem("build_variant", sel.value);
+    } catch (e) {
+        console.error("loadVariants:", e);
+        sel.innerHTML = `<option value="${DEFAULT_CONFIG}">LFS 13.1-systemd</option>`;
+    }
+}
+
 async function startBuild(force) {
+    const configPath = selectedConfig();
+    localStorage.setItem("build_variant", configPath);
     let phases;
     try {
-        const info = await api("/api/phases");
+        const info = await api("/api/phases?config_path=" + encodeURIComponent(configPath));
         const list = info.phases.map(p => `${p.name} (${p.tasks})`).join("\n");
         phases = prompt(
             "Фазы через запятую.\nДоступны:\n" + list,
@@ -32,7 +69,7 @@ async function startBuild(force) {
         method: "POST",
         body: JSON.stringify({
             phases: phases.split(",").map(s => s.trim()).filter(Boolean),
-            config_path: "config/lfs-default.yaml",
+            config_path: configPath,
             force: !!force,
         }),
     });
@@ -218,6 +255,7 @@ function fillSettings(s) {
     $("set-sudo").checked = !!s.extras.sudo;
     $("set-pam").checked = !!s.extras.pam;
     $("set-xfce").checked = !!s.extras.xfce;
+    $("set-kde").checked = !!s.extras.kde;
 
     const boot = s.boot || {};
     $("set-boot-mode").value = boot.mode || "auto";
@@ -276,6 +314,7 @@ async function saveSettings() {
             sudo: $("set-sudo").checked,
             pam: $("set-pam").checked,
             xfce: $("set-xfce").checked,
+            kde: $("set-kde").checked,
         },
         boot: {
             mode: $("set-boot-mode").value,
@@ -302,6 +341,7 @@ async function saveSettings() {
 $("settings-save").onclick = saveSettings;
 $("set-net-mode").onchange = toggleStaticOnly;
 $("set-boot-mode").onchange = toggleEspOnly;
+loadVariants();
 loadSettings();
 
 // При загрузке всегда цепляемся к самой свежей сборке на сервере.

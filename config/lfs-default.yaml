@@ -1,3 +1,4 @@
+title: LFS 13.1-systemd — классическая сборка
 version: 13.1-systemd
 defaults:
   executor: chroot

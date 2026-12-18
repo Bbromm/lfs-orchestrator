@@ -12,6 +12,7 @@
 #   WANT_NIX    — Nix (однопользовательский режим); для него собирается curl
 #   WANT_SSH    — OpenSSH: сервер, ключи, юнит
 #   WANT_XFCE   — XFCE из nixpkgs (без Nix не ставится)
+#   WANT_KDE    — KDE Plasma из nixpkgs (ставится в фазе 13)
 #
 # Пользователь (имя, пароль, группы) создаётся всегда, если задан.
 #
@@ -58,7 +59,7 @@ def q(v):
 print(f"SET_USER={q(u.get('name',''))}")
 print(f"SET_PASS={q(u.get('password',''))}")
 print(f"SET_GROUPS={q(u.get('groups',''))}")
-for k in ("sudo","pam","nix","ssh","xfce"):
+for k in ("sudo","pam","nix","ssh","xfce","kde"):
     print(f"SET_{k.upper()}={1 if e.get(k) else 0}")
 PY
 )" || { warn "не удалось разобрать $SETTINGS"; return 0; }
@@ -66,7 +67,7 @@ PY
 }
 
 SET_USER=""; SET_PASS=""; SET_GROUPS=""
-SET_SUDO=0; SET_PAM=0; SET_NIX=0; SET_SSH=0; SET_XFCE=0
+SET_SUDO=0; SET_PAM=0; SET_NIX=0; SET_SSH=0; SET_XFCE=0; SET_KDE=0
 read_settings
 
 want() { [[ "${1:-0}" == "1" ]]; }
@@ -531,7 +532,7 @@ EOF
 echo "###### LFS фаза 12 — начало: $(date) ######"
 echo "Настройки: $SETTINGS"
 echo "  пользователь: ${SET_USER:-<не задан>}"
-echo "  sudo=$(want $SET_SUDO) pam=$(want $SET_PAM) nix=$(want $SET_NIX) ssh=$(want $SET_SSH) xfce=$(want $SET_XFCE)"
+echo "  sudo=$(want $SET_SUDO) pam=$(want $SET_PAM) nix=$(want $SET_NIX) ssh=$(want $SET_SSH) xfce=$(want $SET_XFCE) kde=$(want $SET_KDE)"
 echo
 
 RC=0

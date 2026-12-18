@@ -58,6 +58,9 @@ sudo bash prepare-and-run.sh --disk /dev/sda --download
 7. поднимает оркестратор (`uvicorn`) на порту **8100**.
 
 Дальше — Web UI: <http://localhost:8100>.
+Вверху страницы — выбор **варианта сборки** (`LFS 13.1-systemd` или
+`Debian-from-Scratch`), ниже — настройки, включая допы (в т.ч. полный
+рабочий стол KDE Plasma).
 
 ### Параметры
 
@@ -103,7 +106,7 @@ sudo bash prepare-and-run.sh --disk /dev/sda --download
 | `phase10` | 1 | глава 10 — ядро и GRUB | [scripts/phase6-chapter10.sh](./scripts/phase6-chapter10.sh) |
 | `phase11` | 1 | финализация | [scripts/postinstall.sh](./scripts/postinstall.sh) |
 | `phase12` | 1 | после базы: пользователь, sudo, curl, Nix, SSH | [scripts/install-phase12.sh](./scripts/install-phase12.sh) |
-| `phase13` | 1 | рабочий стол: PAM, Xorg + XFCE через Nix, polkit, автозапуск | [scripts/install-phase13-desktop.sh](./scripts/install-phase13-desktop.sh) |
+| `phase13` | 1 | рабочий стол: PAM, Xorg + XFCE/KDE Plasma через Nix, polkit, автозапуск | [scripts/install-phase13-desktop.sh](./scripts/install-phase13-desktop.sh) |
 
 `phase12` и `phase13` — надстройки над книгой: после главы 11 в системе нет ни
 SSH, ни графики, ни способа поставить пакеты. Nix выбран потому, что в LFS
@@ -118,6 +121,29 @@ python3 check_order.py config/lfs-default.yaml    # зависимости «р�
 python3 check_sources.py                          # наличие архивов и md5
 ```
 
+### Вариант сборки: Debian-from-Scratch (trixie)
+
+[config/debian-from-scratch.yaml](./config/debian-from-scratch.yaml) — ветка
+от классического пайплайна: общие `phase5`–`phase7` (кросс-инструментарий,
+временные инструменты, chroot), а вместо главы 8 и далее собирается Debian
+trixie с systemd через его пакетный менеджер (идея старого руководства
+`debian-from-scratch`, переписанная под современный Debian и systemd):
+
+| Фаза | Исполнитель | Что делает | Скрипт |
+|---|---|---|---|
+| `debian-prepare` | `root` (хост) | качает исходники dpkg/libmd и .deb-замыкание базовой системы | [scripts/install-debian-prepare.sh](./scripts/install-debian-prepare.sh) |
+| `debian-dpkg` | `chroot` | собирает bzip2/xz/zstd/libmd и dpkg 1.22.22 из исходников, создаёт базу dpkg | [scripts/install-debian-dpkg.sh](./scripts/install-debian-dpkg.sh) |
+| `debian-bootstrap` | `chroot` | usrmerge `/lib64`, распаковка/настройка базы через `dpkg`, настройка `apt` | [scripts/install-debian-bootstrap.sh](./scripts/install-debian-bootstrap.sh) |
+| `debian-base` | `chroot` | `apt-get install` systemd, udev, dbus, resolved, locales, kbd, python3… | [scripts/install-debian-base.sh](./scripts/install-debian-base.sh) |
+| `debian-config` | `chroot` | locale-gen + общий скрипт главы 9 (сеть, hostname, время, консоль) | [scripts/install-debian-config.sh](./scripts/install-debian-config.sh) |
+| `debian-boot` | `chroot` | ядро Debian (`linux-image-amd64`), `/etc/fstab` по UUID, GRUB (UEFI/BIOS) | [scripts/install-debian-boot.sh](./scripts/install-debian-boot.sh) |
+| `debian-post` | `chroot` | пользователь, sudo, ssh, KDE Plasma (`task-kde-desktop`) / XFCE | [scripts/install-debian-post.sh](./scripts/install-debian-post.sh) |
+
+Маркеры `phase5`–`phase7` общие с классической сборкой: уже собранный
+тулчейн не пересобирается. В настройках допов галочка «KDE Plasma
+(полностью)» для LFS ставит набор `kdePackages.*` из nixpkgs (в `phase13`),
+для Debian-варианта — `task-kde-desktop` + `sddm` (в `debian-post`).
+
 ---
 
 ## Web UI и REST API
@@ -130,6 +156,7 @@ python3 check_sources.py                          # наличие архиво�
 | Health | <http://localhost:8100/health> |
 | Метрики | <http://localhost:8100/metrics> |
 | Фазы | <http://localhost:8100/api/phases> |
+| Варианты | <http://localhost:8100/api/variants> |
 
 Ручки: `POST /api/builds`, `GET /api/builds`, `GET /api/builds/{id}`,
 `POST /api/builds/{id}/{stop,pause,resume}`, `GET /api/builds/{id}/events` (SSE),
