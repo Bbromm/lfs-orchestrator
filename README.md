@@ -39,7 +39,7 @@ DAG-планировщик с параллельной сборкой незав
 ## Быстрый старт
 
 ```bash
-git clone <репозиторий> lfs-orchestrator
+git clone https://github.com/Bbromm/lfs-orchestrator lfs-orchestrator
 cd lfs-orchestrator
 
 sudo bash prepare-and-run.sh --list-disks
