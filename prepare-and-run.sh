@@ -353,10 +353,14 @@ choose_disk() {
 #------------------------------------------------------------------------------
 step "Выбор диска"
 choose_disk
-PART_EFI="${DISK}1"
-PART_BOOT="${DISK}3"
-PART_SWAP="${DISK}4"
-PART_LFS="${DISK}5"
+DISK="$(readlink -f "$DISK")"
+# /dev/nvme0n1 -> /dev/nvme0n1p1, /dev/mmcblk0 -> /dev/mmcblk0p1, /dev/sda -> /dev/sda1
+PART_SEP=""
+[[ "${DISK##*/}" =~ [0-9]$ ]] && PART_SEP="p"
+PART_EFI="${DISK}${PART_SEP}1"
+PART_BOOT="${DISK}${PART_SEP}3"
+PART_SWAP="${DISK}${PART_SEP}4"
+PART_LFS="${DISK}${PART_SEP}5"
 ok "диск: ${C_BOLD}$DISK${C_OFF} ($(disk_size "$DISK"), $(disk_model "$DISK"))"
 info "разделы: EFI ${PART_EFI} · BOOT ${PART_BOOT} · SWAP ${PART_SWAP} · LFS ${PART_LFS}"
 
@@ -580,21 +584,29 @@ if (( DO_SOURCES )); then
         have_tarballs=1
     fi
 
-    if (( have_tarballs )); then
-        ok "исходники уже лежат в $LFS/sources ($(ls "$LFS"/sources/*.tar.* 2>/dev/null | wc -l) архивов)"
-    elif [[ -n "$SOURCES_FROM" && -d "$SOURCES_FROM" ]]; then
+    # Часть архивов могла остаться от прерванного скачивания — проверяем,
+    # что всё на месте, иначе --download должен докачать недостающее.
+    sources_complete=0
+    if [[ -f "$LFS/sources/md5sums" ]] && (cd "$LFS/sources" && LC_ALL=C md5sum -c md5sums >/dev/null 2>&1); then
+        sources_complete=1
+    fi
+
+    if (( ! sources_complete )) && [[ -n "$SOURCES_FROM" && -d "$SOURCES_FROM" ]]; then
         info "копирую из $SOURCES_FROM"
         run cp -a "$SOURCES_FROM/." "$LFS/sources/"
         ok "скопировано: $(ls "$LFS"/sources/*.tar.* 2>/dev/null | wc -l) архивов"
-    elif (( ALLOW_DOWNLOAD )); then
-        info "скачиваю по wget-list"
+    elif (( ! sources_complete )) && (( ALLOW_DOWNLOAD )); then
+        info "скачиваю по wget-list (докачиваю недостающее)"
         run wget -q -O "$LFS/sources/wget-list-systemd" \
             https://www.linuxfromscratch.org/lfs/view/13.1-systemd/wget-list-systemd
         run wget -q -O "$LFS/sources/md5sums" \
             https://www.linuxfromscratch.org/lfs/view/13.1-systemd/md5sums
         run wget --input-file="$LFS/sources/wget-list-systemd" --continue \
-            --directory-prefix="$LFS/sources" --no-verbose
+            --directory-prefix="$LFS/sources" --no-verbose \
+            --timeout=30 --tries=5 --retry-connrefused --waitretry=2
         ok "скачано"
+    elif (( have_tarballs )); then
+        ok "исходники уже лежат в $LFS/sources ($(ls "$LFS"/sources/*.tar.* 2>/dev/null | wc -l) архивов)"
     else
         warn "исходников нет и копировать неоткуда (--sources / --download)"
     fi

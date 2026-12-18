@@ -23,11 +23,16 @@ export LFS_TGT="${LFS_TGT:-$(uname -m)-lfs-linux-gnu}"
 #------------------------------------------------------------------------------
 export AUTO_PARTITION="${AUTO_PARTITION:-no}"
 export DISK="${DISK:-/dev/sda}"
+export DISK="$(readlink -f "$DISK" 2>/dev/null || echo "$DISK")"
 
-export PART_EFI="${PART_EFI:-${DISK}1}"
-export PART_BOOT="${PART_BOOT:-${DISK}3}"
-export PART_SWAP="${PART_SWAP:-${DISK}4}"
-export PART_LFS="${PART_LFS:-${DISK}5}"
+# /dev/nvme0n1 -> /dev/nvme0n1p1, /dev/mmcblk0 -> /dev/mmcblk0p1, /dev/sda -> /dev/sda1
+_part_sep=""
+[[ "${DISK##*/}" =~ [0-9]$ ]] && _part_sep="p"
+export PART_EFI="${PART_EFI:-${DISK}${_part_sep}1}"
+export PART_BOOT="${PART_BOOT:-${DISK}${_part_sep}3}"
+export PART_SWAP="${PART_SWAP:-${DISK}${_part_sep}4}"
+export PART_LFS="${PART_LFS:-${DISK}${_part_sep}5}"
+unset _part_sep
 
 export FS_EFI="${FS_EFI:-vfat}"
 export FS_BOOT="${FS_BOOT:-ext2}"
