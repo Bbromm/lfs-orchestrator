@@ -53,6 +53,9 @@ MB_BIOS_END=514
 MB_BOOT_END=1014
 MB_SWAP_END=3072
 
+# Официальное зеркало файлов LFS — добираем то, что не отдали медленные upstream-хосты
+LFS_FILES_MIRROR="${LFS_FILES_MIRROR:-https://ftp.osuosl.org/pub/lfs/lfs-packages/13.1}"
+
 #------------------------------------------------------------------------------
 # Оформление вывода
 #------------------------------------------------------------------------------
@@ -603,7 +606,22 @@ if (( DO_SOURCES )); then
             https://www.linuxfromscratch.org/lfs/view/13.1-systemd/md5sums
         run wget --input-file="$LFS/sources/wget-list-systemd" --continue \
             --directory-prefix="$LFS/sources" --no-verbose \
-            --timeout=30 --tries=5 --retry-connrefused --waitretry=2
+            --timeout=15 --tries=2 --retry-connrefused --waitretry=1
+
+        if (( ! DRY_RUN )) && [[ -f "$LFS/sources/md5sums" ]]; then
+            failed="$(cd "$LFS/sources" && LC_ALL=C md5sum -c md5sums 2>/dev/null \
+                | sed -n 's/: FAILED.*//p' || true)"
+            if [[ -n "$failed" ]]; then
+                info "докачиваю с зеркала LFS: $(echo "$failed" | wc -l) файл(ов)"
+                while IFS= read -r f; do
+                    [[ -z "$f" ]] && continue
+                    rm -f "$LFS/sources/$f"
+                    wget -q -O "$LFS/sources/$f" "$LFS_FILES_MIRROR/$f" \
+                        --timeout=30 --tries=3 --retry-connrefused --waitretry=1 \
+                        || warn "не удалось скачать $f с зеркала"
+                done <<< "$failed"
+            fi
+        fi
         ok "скачано"
     elif (( have_tarballs )); then
         ok "исходники уже лежат в $LFS/sources ($(ls "$LFS"/sources/*.tar.* 2>/dev/null | wc -l) архивов)"

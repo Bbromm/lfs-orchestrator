@@ -88,7 +88,7 @@ if [[ -n "$(find . -maxdepth 1 -name '*.tar.*' -print -quit 2>/dev/null)" ]]; th
 else
     log "Загрузка пакетов (может занять 10–30 минут)..."
     wget --input-file=wget-list-systemd --continue --directory-prefix="$LFS/sources" \
-         --no-verbose --timeout=30 --tries=5 --retry-connrefused --waitretry=2 2>&1 | tail -5
+         --no-verbose --timeout=15 --tries=2 --retry-connrefused --waitretry=1 2>&1 | tail -5
     ok "Загрузка завершена"
 fi
 
