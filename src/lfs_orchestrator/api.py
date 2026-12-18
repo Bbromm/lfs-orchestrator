@@ -205,12 +205,19 @@ async def start_build(req: StartBuildRequest):
         "CONFIG_SITE": f"{settings.root}/usr/share/config.site",
         "MAKEFLAGS": f"-j{os.cpu_count() or 1}",
     }
+    # Пользователь lfs не имеет доступа к каталогу оркестратора (например
+    # /home/rustam с правами 0700), поэтому главы 5–6 запускаются из
+    # $LFS/sources, куда prepare-and-run.sh кладёт копию scripts/.
+    lfs_cwd = Path(settings.sources)
+    if not (lfs_cwd / "scripts").is_dir():
+        lfs_cwd = Path.cwd()
+
     executors: dict[str, Executor] = {}
     for kind in ("root", "lfs", "chroot", "local"):
         try:
             executors[kind] = make_executor(
                 kind,
-                cwd=Path.cwd(),
+                cwd=lfs_cwd if kind == "lfs" else Path.cwd(),
                 lfs_root=settings.root,
                 env=lfs_env,
                 host=settings.ssh_host,
